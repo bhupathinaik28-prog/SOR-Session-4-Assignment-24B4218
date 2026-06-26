@@ -24,9 +24,7 @@ from sensor_msgs.msg import Image, CameraInfo
 from geometry_msgs.msg import Twist
 from cv_bridge import CvBridge
 
-# ──────────────────────────────────────────────────────────────────────────────
 #  Tuneable constants
-# ──────────────────────────────────────────────────────────────────────────────
 STOP_DISTANCE_M   = 0.6    # mission complete when closer than this (metres)
 LINEAR_SPEED      = 0.18   # m/s forward speed while approaching
 ANGULAR_KP        = 0.004  # proportional gain  (pixels → rad/s)
@@ -41,11 +39,11 @@ class ObjectHuntNode(Node):
     def __init__(self):
         super().__init__('object_hunt_node')
 
-        # ── YOLO model ─────────────────────────────────────────────────────
+        # ── YOLO model 
         self.model  = YOLO('yolov8n.pt')
         self.bridge = CvBridge()
 
-        # ── State machine ──────────────────────────────────────────────────
+        # ── State machine
         # Possible states: WAITING | SEARCHING | TRACKING | APPROACHING | DONE
         self.state          = 'WAITING'
         self.target_class   = None        # string  e.g. 'bottle'
@@ -55,14 +53,14 @@ class ObjectHuntNode(Node):
         self.mission_count  = 0
         self._lock          = threading.Lock()
 
-        # ── QoS ────────────────────────────────────────────────────────────
+        # ── QoS
         sensor_qos = QoSProfile(
             reliability=ReliabilityPolicy.BEST_EFFORT,
             history=HistoryPolicy.KEEP_LAST,
             depth=1
         )
 
-        # ── Subscribers ────────────────────────────────────────────────────
+        # ── Subscribers 
         self.create_subscription(
             Image, '/camera/image_raw',
             self.rgb_callback, sensor_qos)
@@ -71,22 +69,21 @@ class ObjectHuntNode(Node):
             Image, '/camera/depth/image_raw',
             self.depth_callback, sensor_qos)
 
-        # ── Publishers ─────────────────────────────────────────────────────
+        # ── Publishers
         self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.vis_pub     = self.create_publisher(Image, '/object_hunt/debug_image', 10)
 
-        # ── Main loop timer (10 Hz) ─────────────────────────────────────────
+        # ── Main loop timer (10 Hz) 
         self.create_timer(0.1, self.control_loop)
 
-        # ── Target-input daemon thread ──────────────────────────────────────
+        # ── Target-input daemon thread 
         t = threading.Thread(target=self._input_thread, daemon=True)
         t.start()
 
         self.get_logger().info('Object Hunt Node started. Waiting for target input...')
 
-    # ──────────────────────────────────────────────────────────────────────────
+    
     #  Input thread  (Bonus 3 – runs forever, prompts again after each mission)
-    # ──────────────────────────────────────────────────────────────────────────
     def _input_thread(self):
         while rclpy.ok():
             try:
@@ -101,9 +98,7 @@ class ObjectHuntNode(Node):
                 self.current_dist = None
             print(f'\n[HUNT] Searching for: {raw}')
 
-    # ──────────────────────────────────────────────────────────────────────────
     #  Sensor callbacks
-    # ──────────────────────────────────────────────────────────────────────────
     def rgb_callback(self, msg: Image):
         try:
             self.latest_rgb = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
@@ -121,9 +116,7 @@ class ObjectHuntNode(Node):
         except Exception as e:
             self.get_logger().warn(f'Depth bridge error: {e}')
 
-    # ──────────────────────────────────────────────────────────────────────────
     #  Bonus 1 – Smarter distance estimation (median over 5×5 window)
-    # ──────────────────────────────────────────────────────────────────────────
     def _estimate_distance(self, cx: int, cy: int) -> float | None:
         if self.latest_depth is None:
             return None
@@ -137,9 +130,7 @@ class ObjectHuntNode(Node):
             return None
         return float(np.median(valid))
 
-    # ──────────────────────────────────────────────────────────────────────────
-    #  Publish velocity command
-    # ──────────────────────────────────────────────────────────────────────────
+
     def _publish_vel(self, linear: float, angular: float):
         msg = Twist()
         msg.linear.x  = float(linear)
@@ -149,9 +140,7 @@ class ObjectHuntNode(Node):
     def _stop(self):
         self._publish_vel(0.0, 0.0)
 
-    # ──────────────────────────────────────────────────────────────────────────
-    #  Bonus 2 – Dashboard overlay
-    # ──────────────────────────────────────────────────────────────────────────
+
     def _draw_dashboard(self, frame: np.ndarray, target_box=None,
                         dist: float = None) -> np.ndarray:
         H, W = frame.shape[:2]
@@ -197,9 +186,7 @@ class ObjectHuntNode(Node):
                            cv2.MARKER_CROSS, 20, 2)
         return frame
 
-    # ──────────────────────────────────────────────────────────────────────────
-    #  Main control loop  (10 Hz)
-    # ──────────────────────────────────────────────────────────────────────────
+  
     def control_loop(self):
         with self._lock:
             state  = self.state
@@ -215,7 +202,7 @@ class ObjectHuntNode(Node):
         target_box = None        # (x1,y1,x2,y2,conf,label)
         dist       = None
 
-        # ── Run YOLO only when we have a target ────────────────────────────
+        # ── Run YOLO only when we have a target 
         if state in ('SEARCHING', 'TRACKING', 'APPROACHING') and target:
             results = self.model(frame, conf=MIN_CONFIDENCE, verbose=False)[0]
             best_conf = -1.0
@@ -234,7 +221,7 @@ class ObjectHuntNode(Node):
                     bx1, by1, bx2, by2 = map(int, box.xyxy[0])
                     target_box = (bx1, by1, bx2, by2, conf, label)
 
-            # ── Stage 2 – Distance estimation ─────────────────────────────
+            # ── Stage 2 – Distance estimation
             if target_box is not None:
                 cx = (target_box[0] + target_box[2]) // 2
                 cy = (target_box[1] + target_box[3]) // 2
@@ -242,8 +229,7 @@ class ObjectHuntNode(Node):
                 with self._lock:
                     self.current_dist = dist
 
-        # ── State machine transitions & actions ────────────────────────────
-
+        # ── State machine transitions & actions
         if state == 'WAITING':
             self._stop()
 
@@ -317,7 +303,7 @@ class ObjectHuntNode(Node):
             self._stop()
             # Bonus 3 – continuous mode: input thread will set state back to SEARCHING
 
-        # ── Build & publish debug image (Bonus 2 dashboard) ────────────────
+        # ── Build & publish debug image (Bonus 2 dashboard) 
         vis = self._draw_dashboard(frame, target_box, dist)
         try:
             vis_msg = self.bridge.cv2_to_imgmsg(vis, 'bgr8')
@@ -332,8 +318,6 @@ class ObjectHuntNode(Node):
         except Exception:
             pass
 
-
-# ──────────────────────────────────────────────────────────────────────────────
 def main(args=None):
     rclpy.init(args=args)
     node = ObjectHuntNode()
