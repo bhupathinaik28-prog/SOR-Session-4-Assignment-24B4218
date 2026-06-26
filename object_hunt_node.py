@@ -1,9 +1,3 @@
-#!/usr/bin/env python3
-"""
-Assignment 4 - The Great Object Hunt
-ERC IIT Bombay | Session-4: Sensors & Perception
-Author : Badavath Bhupathi  |  Roll No : 24B4218
-
 Pipeline:  SEARCH → DETECT → TRACK → APPROACH → COMPLETE
 
 Stages implemented
